@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Archivo Oculto · Búsqueda del Tesoro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --accent: #ff2a5f;
+      --accent-glow: rgba(255, 42, 95, 0.35);
+      --accent-bg: rgba(255, 42, 95, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #030305;
+      color: #f4f4f5;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    /* Animación de pulso rojo en la casilla de misión */
+    @keyframes redPulseBox {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55), 0 12px 34px rgba(225, 29, 72, 0.35);
+        transform: translateY(0) scale(1);
+      }
+      50% {
+        box-shadow: 0 0 0 10px rgba(225, 29, 72, 0), 0 18px 46px rgba(225, 29, 72, 0.55);
+        transform: translateY(-2px) scale(1.012);
+      }
+    }
+
+    .mission-pulse {
+      animation: redPulseBox 2.2s ease-in-out infinite;
+    }
+
+    /* Deslizamiento hacia arriba al abrir la casilla */
+    @keyframes slideUpDismiss {
+      0% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(-48px) scale(0.96);
+      }
+    }
+
+    .mission-slide-up {
+      animation: slideUpDismiss 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Ecualizador de audio */
+    @keyframes eqBar1 { 0%, 100% { height: 6px; } 50% { height: 18px; } }
+    @keyframes eqBar2 { 0%, 100% { height: 16px; } 50% { height: 6px; } }
+    @keyframes eqBar3 { 0%, 100% { height: 10px; } 50% { height: 20px; } }
+
+    .eq-playing .bar-1 { animation: eqBar1 0.7s ease-in-out infinite; }
+    .eq-playing .bar-2 { animation: eqBar2 0.55s ease-in-out infinite; }
+    .eq-playing .bar-3 { animation: eqBar3 0.85s ease-in-out infinite; }
+
+    .eq-paused .bar-1,
+    .eq-paused .bar-2,
+    .eq-paused .bar-3 {
+      height: 5px !important;
+      animation: none !important;
+    }
+
+    /* Tokens dinámicos de color por personaje */
+    .accent-title {
+      color: var(--accent);
+      text-shadow: 0 0 28px var(--accent-glow);
+    }
+
+    .accent-badge {
+      color: var(--accent);
+      border-color: var(--accent);
+      background-color: var(--accent-bg);
+      box-shadow: 0 0 18px var(--accent-glow);
+    }
+
+    .accent-clue-box {
+      background-color: var(--accent-bg);
+      border-left: 4px solid var(--accent);
+      box-shadow: 0 0 28px var(--accent-glow);
+    }
+
+    .portrait-speaking {
+      box-shadow: 0 0 42px var(--accent-glow), 0 0 0 1px var(--accent);
+    }
+  </style>
+</head>
+<body class="bg-[#030305] text-zinc-100 min-h-screen relative selection:bg-rose-600 selection:text-white">
+
+  <!-- Audio principal en bucle continuo -->
+  <audio id="bg-audio" src="./tema.mp3" loop preload="auto"></audio>
+
+  <!-- Lienzo de partículas ambientales -->
+  <canvas id="embers-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-10"></canvas>
+
+  <!-- Barra superior -->
+  <header class="sticky top-0 z-40 backdrop-blur-xl bg-black/75 border-b border-zinc-900">
+    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0"></span>
+        <span class="text-xs sm:text-sm font-extrabold uppercase tracking-[0.16em] text-zinc-100 truncate">
+          Archivo Oculto
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="audio-toggle-btn"
+          type="button"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-200 hover:border-rose-500 transition cursor-pointer"
+        >
+          <div id="eq-indicator" class="flex items-end gap-[2px] h-4 eq-paused">
+            <span class="bar-1 w-[3px] bg-rose-500 rounded-full"></span>
+            <span class="bar-2 w-[3px] bg-rose-400 rounded-full"></span>
+            <span class="bar-3 w-[3px] bg-rose-500 rounded-full"></span>
+          </div>
+          <span id="audio-status-text">Música</span>
+        </button>
+
+        <button
+          id="drawer-toggle-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-700 text-xs font-semibold text-zinc-300 hover:text-white hover:border-zinc-500 transition cursor-pointer"
+        >
+          ⚙️ Ajustes
+        </button>
+      </div>
+    </div>
+
+    <!-- Pastillas anti-spoiler (solo aliados ya desbloqueados) -->
+    <div id="ally-pills" class="max-w-5xl mx-auto px-4 pb-3 flex items-center gap-2 overflow-x-auto"></div>
+  </header>
+
+  <main class="relative z-20 max-w-5xl mx-auto px-4 py-8 sm:py-12">
+
+    <!-- 1. PANTALLA DE BIENVENIDA -->
+    <section id="welcome-view" class="space-y-7 text-center max-w-2xl mx-auto">
+      <div class="space-y-4">
+        <span class="inline-block text-[11px] font-extrabold uppercase tracking-[0.22em] px-3.5 py-1.5 rounded-full border border-rose-500/50 bg-rose-950/40 text-rose-300">
+          Misión Activada · Un Solo QR
+        </span>
+        <h1 class="text-5xl sm:text-7xl font-black tracking-tight leading-[0.98] text-white drop-shadow-[0_0_32px_rgba(225,29,72,0.35)]">
+          Bienvenida a casa
+        </h1>
+        <p class="text-base sm:text-lg text-zinc-300 leading-relaxed max-w-xl mx-auto">
+          Un tablero oculto ha despertado entre estas paredes. Aliados en la sombra custodian fragmentos de una historia que solo tú puedes reunir.
+        </p>
+      </div>
+
+      <!-- Casilla roja palpitante -->
+      <div id="mission-box-wrapper" class="pt-1">
+        <button
+          id="btn-toggle-mission-box"
+          type="button"
+          aria-expanded="false"
+          class="mission-pulse w-full rounded-2xl px-6 py-6 bg-gradient-to-r from-rose-700 via-red-600 to-rose-700 border border-rose-400/60 text-white font-black text-lg sm:text-2xl tracking-wide flex items-center justify-between gap-4 cursor-pointer"
+        >
+          <span class="text-left">Alguien tiene una misión para ti</span>
+          <span id="mission-box-chevron" class="text-xs sm:text-sm uppercase tracking-[0.18em] px-3 py-1 rounded-full bg-black/30 border border-white/20 shrink-0">
+            Pulsar ↑
+          </span>
+        </button>
+      </div>
+
+      <!-- Pista inicial desplegada -->
+      <div id="mission-clue-box" class="hidden rounded-2xl border border-rose-500/40 bg-zinc-950/90 p-6 sm:p-8 text-left space-y-5 shadow-[0_0_40px_rgba(225,29,72,0.18)]">
+        <p class="text-base sm:text-lg text-zinc-100 leading-relaxed">
+          Hoy no hay un guion escrito… o sí, pero empieza con un pequeño truco de realidad. Antes de recorrer el piso, revisa donde descansan las suelas al llegar: algo rojo y algo misterioso se ha colado en el <strong class="text-white">zapatero</strong>.
+        </p>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button
+            id="btn-welcome-found"
+            type="button"
+            disabled
+            class="flex-1 py-3.5 px-5 rounded-xl bg-emerald-600 disabled:bg-zinc-800 disabled:text-zinc-400 text-white font-bold text-xs sm:text-sm uppercase tracking-[0.14em] transition cursor-pointer disabled:cursor-not-allowed"
+          >
+            He encontrado la pista (30s)
+          </button>
+          <button
+            id="btn-welcome-missing"
+            type="button"
+            disabled
+            class="flex-1 py-3.5 px-5 rounded-xl bg-rose-600 disabled:bg-zinc-800 disabled:text-zinc-400 text-white font-bold text-xs sm:text-sm uppercase tracking-[0.14em] transition cursor-pointer disabled:cursor-not-allowed"
+          >
+            No he encontrado la pista (30s)
+          </button>
+        </div>
+
+        <div id="welcome-help-card" class="hidden rounded-xl border border-amber-500/40 bg-amber-950/30 p-4 text-sm text-amber-200">
+          Sin rodeos: está en la <strong>entrada, dentro del zapatero</strong>. Abre el cajón o puerta y mira entre los zapatos.
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. PORTADA DEL PERSONAJE -->
+    <section id="cover-view" class="hidden max-w-xl mx-auto text-center space-y-6">
+      <div class="space-y-2">
+        <span id="cover-badge" class="inline-block text-[11px] font-extrabold uppercase tracking-[0.18em] px-3.5 py-1.5 rounded-full border accent-badge"></span>
+        <h2 id="cover-title" class="text-3xl sm:text-5xl font-black tracking-tight accent-title"></h2>
+        <p id="cover-location" class="text-sm text-zinc-400"></p>
+      </div>
+
+      <button
+        id="btn-open-dossier"
+        type="button"
+        class="group relative w-full rounded-3xl overflow-hidden border border-zinc-800 bg-zinc-950 shadow-2xl cursor-pointer focus:outline-none"
+      >
+        <img
+          id="cover-img"
+          src="./wanda.jpg"
+          onerror="this.src='https://placehold.co/800x950/18181b/f4f4f5?text=Aliado';"
+          alt="Portada del personaje"
+          class="w-full max-h-[62vh] object-contain mx-auto bg-black transition-transform duration-500 group-hover:scale-[1.02]"
+        />
+        <div class="p-4 bg-gradient-to-t from-black via-black/90 to-transparent text-center">
+          <span class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-white/20 text-xs font-bold uppercase tracking-[0.16em] text-white">
+            Pulsar para abrir expediente
+          </span>
+        </div>
+      </button>
+
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+        <button
+          id="btn-cover-back"
+          type="button"
+          class="px-5 py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 font-bold text-xs uppercase tracking-[0.16em] transition cursor-pointer"
+        >
+          ← Retroceder
+        </button>
+        <button
+          id="btn-cover-forward"
+          type="button"
+          class="hidden px-5 py-2.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 font-bold text-xs uppercase tracking-[0.16em] transition cursor-pointer"
+        >
+          Adelante →
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. EXPEDIENTE CON RETRATO A LA IZQUIERDA -->
+    <section id="dossier-view" class="hidden">
+      <div class="rounded-3xl border border-zinc-800 bg-zinc-950/90 p-5 sm:p-8 shadow-2xl">
+        <div class="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
+          <!-- Retrato a la izquierda en escritorio -->
+          <div class="w-full md:w-[38%] shrink-0">
+            <div class="rounded-2xl overflow-hidden bg-black border border-zinc-800 portrait-speaking p-2">
+              <img
+                id="dossier-img"
+                src="./wanda.jpg"
+                onerror="this.src='https://placehold.co/600x780/18181b/f4f4f5?text=Aliado';"
+                alt="Retrato del personaje"
+                class="w-full max-h-[420px] object-contain mx-auto rounded-xl"
+              />
+            </div>
+            <p class="mt-3 text-center text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-400">
+              Transmisión activa
+            </p>
+          </div>
+
+          <!-- Texto y controles -->
+          <div class="w-full md:w-[62%] space-y-5">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span id="dossier-badge" class="inline-block text-[11px] font-extrabold uppercase tracking-[0.18em] px-3 py-1 rounded-full border accent-badge"></span>
+              </div>
+              <h2 id="dossier-title" class="text-3xl sm:text-5xl font-black tracking-tight accent-title"></h2>
+              <p id="dossier-location" class="text-xs sm:text-sm text-zinc-400"></p>
+            </div>
+
+            <p id="dossier-message" class="text-base sm:text-lg leading-relaxed text-zinc-200 whitespace-pre-line"></p>
+
+            <div class="rounded-2xl p-5 accent-clue-box space-y-1.5">
+              <div class="text-[11px] font-extrabold uppercase tracking-[0.16em] text-white/80">Siguiente pista</div>
+              <p id="dossier-clue" class="text-sm sm:text-base text-white font-medium leading-relaxed"></p>
+            </div>
+
+            <!-- Botón He encontrado el paquete -->
+            <div class="space-y-3">
+              <button
+                id="btn-found-package"
+                type="button"
+                class="w-full sm:w-auto px-5 py-3 rounded-xl border border-white/25 bg-white/10 hover:bg-white/15 text-white font-bold text-xs uppercase tracking-[0.15em] transition cursor-pointer"
+              >
+                He encontrado el paquete
+              </button>
+
+              <div id="package-quote-card" class="hidden rounded-xl border border-zinc-700 bg-black/70 p-4 text-sm text-zinc-100 italic">
+                <span class="not-italic block text-[10px] font-extrabold uppercase tracking-[0.16em] text-zinc-400 mb-1">
+                  Nota pegada al paquete
+                </span>
+                <span id="package-quote-text"></span>
+              </div>
+            </div>
+
+            <!-- Ayuda de ubicación -->
+            <div class="space-y-2">
+              <button
+                id="btn-step-hint"
+                type="button"
+                disabled
+                class="px-4 py-2.5 rounded-xl border border-amber-500/40 bg-amber-950/30 disabled:bg-zinc-900 disabled:border-zinc-800 disabled:text-zinc-500 text-amber-200 text-xs font-bold uppercase tracking-[0.14em] transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                No he encontrado la pista (30s)
+              </button>
+              <div id="room-hint-card" class="hidden rounded-xl border border-amber-500/40 bg-amber-950/30 p-3.5 text-sm text-amber-100"></div>
+            </div>
+
+            <!-- Navegación con retardo de 30s -->
+            <div class="flex flex-col sm:flex-row flex-wrap gap-3 pt-2">
+              <button
+                id="btn-dossier-back"
+                type="button"
+                class="px-5 py-3.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 font-bold text-xs uppercase tracking-[0.14em] hover:bg-zinc-800 transition cursor-pointer"
+              >
+                ← Retroceder
+              </button>
+              <button
+                id="btn-dossier-forward"
+                type="button"
+                class="hidden px-5 py-3.5 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 font-bold text-xs uppercase tracking-[0.14em] hover:bg-zinc-800 transition cursor-pointer"
+              >
+                Adelante →
+              </button>
+              <button
+                id="btn-step-next"
+                type="button"
+                disabled
+                class="flex-1 py-3.5 px-6 rounded-xl bg-rose-600 disabled:bg-zinc-800 disabled:text-zinc-400 text-white font-extrabold text-xs sm:text-sm uppercase tracking-[0.16em] transition cursor-pointer disabled:cursor-not-allowed"
+              >
+                Siguiente (30s)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CIERRE ENDGAME -->
+    <section id="endgame-view" class="hidden max-w-2xl mx-auto text-center space-y-6 rounded-3xl border border-rose-500/40 bg-zinc-950/90 p-8 sm:p-12 shadow-[0_0_60px_rgba(225,29,72,0.25)]">
+      <span class="inline-block text-[11px] font-extrabold uppercase tracking-[0.22em] px-4 py-1.5 rounded-full border border-rose-500/50 bg-rose-950/50 text-rose-300">
+        Misión Completada
+      </span>
+      <h2 class="text-4xl sm:text-6xl font-black tracking-tight text-white">ENDGAME</h2>
+      <p class="text-base sm:text-lg text-zinc-200 leading-relaxed">
+        Feliz cumpleaños, mi vida. Gracias por hacer que cada día en esta casa sea mejor que cualquier película, por reírte hasta de las bromas y por ser mi compañera en cada aventura.
+        <br /><br />
+        Hoy el tablero se cierra, pero la historia apenas empieza: este lunes nos sentamos juntos en la sala, subimos el volumen y entramos en <strong>Avengers: Doomsday</strong>. ¡Nos vemos en el cine, heroína!
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <button
+          id="btn-endgame-back"
+          type="button"
+          class="px-5 py-3 rounded-xl border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800 font-bold text-xs uppercase tracking-[0.16em] transition cursor-pointer"
+        >
+          ← Retroceder
+        </button>
+        <button
+          id="btn-restart-mission"
+          type="button"
+          class="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs uppercase tracking-[0.16em] transition cursor-pointer"
+        >
+          Volver al inicio
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Panel lateral de ajustes -->
+  <aside
+    id="setup-drawer"
+    class="fixed inset-y-0 right-0 z-50 w-full max-w-sm bg-zinc-950/95 backdrop-blur-xl border-l border-zinc-800 shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col"
+  >
+    <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-bold uppercase tracking-[0.14em] text-white">Ajustes de Misión</h3>
+        <p class="text-[11px] text-zinc-400">Fotos de personajes y audio en bucle</p>
+      </div>
+      <button id="drawer-close-btn" type="button" class="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-900 cursor-pointer">✕</button>
+    </div>
+    <div class="px-5 pt-4 pb-2 border-b border-zinc-800/80 space-y-2">
+      <label class="block text-xs font-semibold text-zinc-300">Música en bucle (.mp3)</label>
+      <input
+        id="audio-file-input"
+        type="file"
+        accept="audio/*"
+        class="block w-full text-xs text-zinc-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-rose-600 file:text-white hover:file:bg-rose-500 cursor-pointer"
+      />
+      <p id="audio-loop-status" class="text-[11px] text-zinc-400">Bucle activo · Si no hay ./tema.mp3, sube tu archivo aquí.</p>
+    </div>
+    <div id="character-photo-inputs" class="flex-1 overflow-y-auto p-5 space-y-4"></div>
+  </aside>
+
+  <script>
+    // Definición de las estaciones de la búsqueda
+    const STEPS = [
+      {
+        id: 'wanda',
+        badge: 'EXPEDIENTE 01 · BRUJA ESCARLATA',
+        title: 'Wanda Maximoff',
+        location: 'Entrada · Dentro del zapatero',
+        color: '#ff2a5f',
+        image: './wanda.jpg',
+        message: 'Qué bonito es que todo encaje… incluso cuando nadie lo pidió. Visión dice que te mande un saludo muy educado —él siempre tan calculado—, pero yo prefiero admitir que me ha hecho mucha gracia colar este paquete entre tus zapatos.\n\nNo he reescrito la realidad para fastidiarte el cumpleaños, lo juro. Ábrelo, ríete un segundo y no te quedes ahí: la magia de verdad todavía te está esperando.',
+        clue: 'Antes de que confíes en el trueno, mira hacia arriba. Alguien con corona dorada y demasiada labia ha colado un desvío en las alturas… justo donde sopla el aire.',
+        roomHint: 'Revisa el zapatero de la entrada, entre los pares más usados.',
+        packageQuote: '«Un pequeño truco de realidad para empezar… y Visión promete no juzgar el escondite.»'
+      },
+      {
+        id: 'loki',
+        badge: 'EXPEDIENTE 02 · DIOS DEL ENGAÑO',
+        title: 'Loki Laufeyson',
+        location: 'Aire acondicionado · En altura',
+        color: '#10b981',
+        image: './loki.jpg',
+        message: '¿En serio creías que la ruta iba a ser tan lineal? Qué adorable. Mi querido hermano Thor presume de fuerza, así que le he preparado una “trampa” digna de su ego: subiste la mirada hasta el aire acondicionado creyendo que aquí había un trofeo asgardiano.\n\nSi quieres encontrar al auténtico bruto del martillo, deja las alturas y baja a la solana, donde el aire fresco juega a ser tormenta.',
+        clue: 'Baja de las nubes, sal a la solana y busca donde se tiende la ropa. Ahí te espera Thor con su paquete.',
+        roomHint: 'Mira en lo alto del aparato de aire acondicionado.',
+        packageQuote: '«¿De verdad pensaste que iba a dejar el botín sin un desvío? Glorioso.»'
+      },
+      {
+        id: 'thor',
+        badge: 'EXPEDIENTE 03 · DIOS DEL TRUENO',
+        title: 'Thor Odinson',
+        location: 'Solana · Zona de colada',
+        color: '#38bdf8',
+        image: './thor.jpg',
+        message: '¡Por las barbas de Odín! He cruzado los Nueve Reinos y puedo asegurarte que caminar descalzo por el suelo frío es un desafío digno de gigantes de hielo.\n\nTe traigo un envoltorio pensado para que tus pies no sufran ni un grado bajo cero. Ábrelo con honor, guerrera.',
+        clue: 'Todo buen soldado necesita descansar después de la batalla. Ve al cuartel general donde recargas energías cada noche y busca cerca de tu almohada.',
+        roomHint: 'En la solana, sobre la lavadora o una cesta.',
+        packageQuote: '«¡Ni el Mjolnir protege mejor contra el suelo frío!»'
+      },
+      {
+        id: 'cap',
+        badge: 'EXPEDIENTE 04 · PRIMER VENGADOR',
+        title: 'Capitán América',
+        location: 'Habitación principal · Cama',
+        color: '#3b82f6',
+        image: './cap.jpg',
+        message: 'Buen trabajo llegando hasta aquí. Como líder del equipo, sé que no siempre se trata de salvar el mundo; a veces la misión más importante es cuidarse, desconectar y dormir como te mereces.\n\nEste paquete es para tus horas de tregua.',
+        clue: 'Alguien muy grande y verde estuvo intentando ponerse cómodo frente a la tele… por suerte no rompió nada. Ve a donde te arropas cuando empieza la película.',
+        roomHint: 'Doblado encima de la cama principal.',
+        packageQuote: '«Puedo hacer esto todo el día… especialmente si hay siesta.»'
+      },
+      {
+        id: 'hulk',
+        badge: 'EXPEDIENTE 05 · FUERZA GAMMA',
+        title: 'Hulk / Bruce Banner',
+        location: 'Salón · Sofá',
+        color: '#22c55e',
+        image: './hulk.jpg',
+        message: '(Bruce): Perdona el desorden, he intentado que estuviera tranquila y no hiciera ningún agujero, de verdad.\n\n(HULK): ¡TÚ TENER FRÍO, HULK TRAER PAQUETE! ¡SUAVE! ¡ABRIGA MUCHO! ¡ABRIR YA Y PONER PALOMITAS!',
+        clue: 'El sigilo y el estilo siempre van de la mano. Busca en el cuarto donde se guardan las cosas importantes y las misiones discretas.',
+        roomHint: 'En el sofá del salón.',
+        packageQuote: '«¡HULK DICE: MUY SUAVE, NO APLASTAR!»'
+      },
+      {
+        id: 'widow',
+        badge: 'EXPEDIENTE 06 · AGENTE ENCUBIERTA',
+        title: 'Viuda Negra',
+        location: 'Habitación 2 · Vestidor / Armario',
+        color: '#ef4444',
+        image: './widow.jpg',
+        message: 'He analizado tu ruta: has encontrado todo más rápido de lo que esperaba. Lo que había en la cama y en el sofá está muy bien para la base, pero tarde o temprano hay que salir ahí fuera.\n\nAbre este paquete cuando quieras pisar fuerte y con estilo.',
+        clue: 'A alguien le encanta mirarse al espejo y recordar lo increíble que es. Entra al baño principal y busca donde brilla el reflejo.',
+        roomHint: 'Junto al armario o en la base de la habitación 2.',
+        packageQuote: '«Sin rastro, sin ruido y con estilo.»'
+      },
+      {
+        id: 'ironman',
+        badge: 'EXPEDIENTE 07 · STARK INDUSTRIES',
+        title: 'Iron Man',
+        location: 'Baño principal · Espejo',
+        color: '#f59e0b',
+        image: './ironman.jpg',
+        message: 'Vale, seamos sinceros: después de tanta sorpresa envuelta, alguien en esta casa tenía que subir el nivel tecnológico y financiero. De nada.\n\nAbre el sobre: financiación oficial de Stark Industries para un capricho a tu medida.',
+        clue: 'Se acabó el entrenamiento. Solo queda una habitación por despejar en todo el perímetro. Un pesado con mallas rojas y azules ha dejado un sobre en la última estancia.',
+        roomHint: 'Pegado o apoyado en el espejo del baño principal.',
+        packageQuote: '«Genio, millonario, filántropo… y buen envoltorio.»'
+      },
+      {
+        id: 'spiderman',
+        badge: 'EXPEDIENTE 08 · AMISTOSO VECINO',
+        title: 'Spider-Man',
+        location: 'Habitación 3 · Sobre final',
+        color: '#e11d48',
+        image: './spiderman.jpg',
+        message: '¡Eh, perdón por colarme por la ventana! El señor Stark me dijo que no llegara tarde, que no manchara nada y que te entregara este sobre en mano…\n\nÁbrelo para descubrir nuestro plan de este lunes y, cuando estés lista para el cierre, pulsa ENDGAME.',
+        clue: 'Pulsa ENDGAME cuando hayas leído el sobre para cerrar la misión.',
+        roomHint: 'Sobre visible en la habitación 3.',
+        packageQuote: '«¡Cuidado con las telarañas, el plan del lunes está dentro!»'
+      }
+    ];
+
+    const DELAY_SECONDS = 30;
+
+    const appState = {
+      phase: 'welcome',
+      currentIndex: 0,
+      unlockedIndex: 0,
+      discoveredIndices: [],
+      roomHintShown: false,
+      welcomeHelpShown: false,
+      isPlaying: false,
+      history: [],
+      forwardStack: [],
+      customImages: {}
+    };
+
+    // Referencias DOM
+    const bgAudio = document.getElementById('bg-audio');
+    const audioToggleBtn = document.getElementById('audio-toggle-btn');
+    const eqIndicator = document.getElementById('eq-indicator');
+    const audioStatusText = document.getElementById('audio-status-text');
+    const allyPills = document.getElementById('ally-pills');
+
+    const welcomeView = document.getElementById('welcome-view');
+    const btnToggleMissionBox = document.getElementById('btn-toggle-mission-box');
+    const missionBoxChevron = document.getElementById('mission-box-chevron');
+    const missionClueBox = document.getElementById('mission-clue-box');
+    const btnWelcomeFound = document.getElementById('btn-welcome-found');
+    const btnWelcomeMissing = document.getElementById('btn-welcome-missing');
+    const welcomeHelpCard = document.getElementById('welcome-help-card');
+
+    const coverView = document.getElementById('cover-view');
+    const coverBadge = document.getElementById('cover-badge');
+    const coverTitle = document.getElementById('cover-title');
+    const coverLocation = document.getElementById('cover-location');
+    const coverImg = document.getElementById('cover-img');
+    const btnOpenDossier = document.getElementById('btn-open-dossier');
+    const btnCoverBack = document.getElementById('btn-cover-back');
+    const btnCoverForward = document.getElementById('btn-cover-forward');
+
+    const dossierView = document.getElementById('dossier-view');
+    const dossierImg = document.getElementById('dossier-img');
+    const dossierBadge = document.getElementById('dossier-badge');
+    const dossierTitle = document.getElementById('dossier-title');
+    const dossierLocation = document.getElementById('dossier-location');
+    const dossierMessage = document.getElementById('dossier-message');
+    const dossierClue = document.getElementById('dossier-clue');
+    const btnFoundPackage = document.getElementById('btn-found-package');
+    const packageQuoteCard = document.getElementById('package-quote-card');
+    const packageQuoteText = document.getElementById('package-quote-text');
+    const btnStepHint = document.getElementById('btn-step-hint');
+    const roomHintCard = document.getElementById('room-hint-card');
+    const btnDossierBack = document.getElementById('btn-dossier-back');
+    const btnDossierForward = document.getElementById('btn-dossier-forward');
+    const btnStepNext = document.getElementById('btn-step-next');
+
+    const endgameView = document.getElementById('endgame-view');
+    const btnEndgameBack = document.getElementById('btn-endgame-back');
+    const btnRestartMission = document.getElementById('btn-restart-mission');
+
+    const drawerToggleBtn = document.getElementById('drawer-toggle-btn');
+    const drawerCloseBtn = document.getElementById('drawer-close-btn');
+    const setupDrawer = document.getElementById('setup-drawer');
+    const audioFileInput = document.getElementById('audio-file-input');
+    const audioLoopStatus = document.getElementById('audio-loop-status');
+    const characterPhotoInputs = document.getElementById('character-photo-inputs');
+
+    let welcomeTimers = [];
+    let stepTimers = [];
+    let customAudioUrl = null;
+
+    function clearTimerGroup(group) {
+      while (group.length > 0) {
+        clearInterval(group.pop());
+      }
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = hex.replace('#', '');
+      const n = parseInt(clean, 16);
+      return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+    }
+
+    function applyAccent(hex) {
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--accent-glow', hexToRgba(hex, 0.35));
+      document.documentElement.style.setProperty('--accent-bg', hexToRgba(hex, 0.12));
+    }
+
+    function getStepImage(step) {
+      return appState.customImages[step.id] || step.image;
+    }
+
+    // Control de música en bucle continuo
+    function setAudioUI(playing) {
+      appState.isPlaying = playing;
+      eqIndicator.classList.toggle('eq-playing', playing);
+      eqIndicator.classList.toggle('eq-paused', !playing);
+      audioStatusText.textContent = playing ? 'Bucle ON' : 'Música';
+    }
+
+    function ensureLoopConfig() {
+      bgAudio.loop = true;
+      bgAudio.setAttribute('loop', '');
+    }
+
+    function tryPlayAudio() {
+      ensureLoopConfig();
+      try {
+        const p = bgAudio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => setAudioUI(true)).catch(() => {
+            setAudioUI(false);
+            audioLoopStatus.textContent = 'No se pudo reproducir ./tema.mp3. Sube un .mp3 en Ajustes.';
+          });
+        }
+      } catch (err) {
+        setAudioUI(false);
+      }
+    }
+
+    // Temporizadores de 30 segundos
+    function startCountdown(button, label, onDone, group) {
+      let remaining = DELAY_SECONDS;
+      button.disabled = true;
+      button.textContent = `${label} (${remaining}s)`;
+      const interval = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearInterval(interval);
+          button.disabled = false;
+          button.textContent = label;
+          if (typeof onDone === 'function') onDone();
+        } else {
+          button.textContent = `${label} (${remaining}s)`;
+        }
+      }, 1000);
+      group.push(interval);
+    }
+
+    function startWelcomeTimers() {
+      clearTimerGroup(welcomeTimers);
+      startCountdown(btnWelcomeFound, 'He encontrado la pista', null, welcomeTimers);
+      startCountdown(btnWelcomeMissing, 'No he encontrado la pista', null, welcomeTimers);
+    }
+
+    function startStepTimers(isLast) {
+      clearTimerGroup(stepTimers);
+      const nextLabel = isLast ? 'ENDGAME' : 'Siguiente';
+      startCountdown(btnStepHint, 'No he encontrado la pista', null, stepTimers);
+      startCountdown(btnStepNext, nextLabel, null, stepTimers);
+    }
+
+    // Historial bidireccional
+    function snapshotState() {
+      return {
+        phase: appState.phase,
+        currentIndex: appState.currentIndex,
+        roomHintShown: appState.roomHintShown,
+        welcomeHelpShown: appState.welcomeHelpShown
+      };
+    }
+
+    function navigateTo(nextPhase, nextIndex = appState.currentIndex, options = {}) {
+      const { recordHistory = true, clearForward = true } = options;
+      const currentSnap = snapshotState();
+      if (recordHistory && (currentSnap.phase !== nextPhase || currentSnap.currentIndex !== nextIndex)) {
+        appState.history.push(currentSnap);
+        if (clearForward) appState.forwardStack = [];
+      }
+      appState.phase = nextPhase;
+      appState.currentIndex = nextIndex;
+      renderView();
+    }
+
+    function goBack() {
+      if (appState.history.length === 0) return;
+      const prev = appState.history.pop();
+      appState.forwardStack.push(snapshotState());
+      appState.phase = prev.phase;
+      appState.currentIndex = prev.currentIndex;
+      appState.roomHintShown = prev.roomHintShown;
+      appState.welcomeHelpShown = prev.welcomeHelpShown;
+      renderView();
+    }
+
+    function goForward() {
+      if (appState.forwardStack.length === 0) return;
+      const next = appState.forwardStack.pop();
+      appState.history.push(snapshotState());
+      appState.phase = next.phase;
+      appState.currentIndex = next.currentIndex;
+      appState.roomHintShown = next.roomHintShown;
+      appState.welcomeHelpShown = next.welcomeHelpShown;
+      renderView();
+    }
+
+    function syncNavButtons() {
+      const canBack = appState.history.length > 0;
+      const canForward = appState.forwardStack.length > 0;
+
+      btnCoverBack.classList.toggle('hidden', !canBack && appState.currentIndex === 0);
+      btnCoverForward.classList.toggle('hidden', !canForward);
+
+      btnDossierBack.classList.toggle('hidden', !canBack);
+      btnDossierForward.classList.toggle('hidden', !canForward);
+    }
+
+    // Pastillas anti-spoiler (muestran ??? hasta descubrir cada aliado)
+    function renderPills() {
+      allyPills.innerHTML = '';
+      STEPS.slice(0, appState.unlockedIndex + 1).forEach((step, idx) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        const active = idx === appState.currentIndex && appState.phase !== 'welcome';
+        const isDiscovered = appState.discoveredIndices.includes(idx);
+        pill.className = `px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.12em] border shrink-0 transition cursor-pointer ${
+          active ? 'text-white border-white/60 bg-white/15' : 'text-zinc-400 border-zinc-800 bg-zinc-900/80 hover:text-white'
+        }`;
+        pill.textContent = isDiscovered ? `${idx + 1}. ${step.title.split(' ')[0]}` : `${idx + 1}. ???`;
+        pill.addEventListener('click', () => {
+          appState.roomHintShown = false;
+          navigateTo('cover', idx);
+        });
+        allyPills.appendChild(pill);
+      });
+    }
+
+    function renderView() {
+      if (appState.phase === 'cover' || appState.phase === 'dossier') {
+        if (!appState.discoveredIndices.includes(appState.currentIndex)) {
+          appState.discoveredIndices.push(appState.currentIndex);
+        }
+      }
+      renderPills();
+      syncNavButtons();
+      welcomeView.classList.add('hidden');
+      coverView.classList.add('hidden');
+      dossierView.classList.add('hidden');
+      endgameView.classList.add('hidden');
+
+      const step = STEPS[appState.currentIndex] || STEPS[0];
+      applyAccent(step.color);
+
+      if (appState.phase === 'welcome') {
+        welcomeView.classList.remove('hidden');
+        welcomeHelpCard.classList.toggle('hidden', !appState.welcomeHelpShown);
+        return;
+      }
+
+      if (appState.phase === 'cover') {
+        coverView.classList.remove('hidden');
+        coverBadge.textContent = step.badge;
+        coverTitle.textContent = step.title;
+        coverLocation.textContent = step.location;
+        coverImg.src = getStepImage(step);
+        return;
+      }
+
+      if (appState.phase === 'dossier') {
+        dossierView.classList.remove('hidden');
+        dossierImg.src = getStepImage(step);
+        dossierBadge.textContent = step.badge;
+        dossierTitle.textContent = step.title;
+        dossierLocation.textContent = step.location;
+        dossierMessage.textContent = step.message;
+        dossierClue.textContent = step.clue;
+        roomHintCard.textContent = step.roomHint;
+        roomHintCard.classList.toggle('hidden', !appState.roomHintShown);
+        packageQuoteCard.classList.add('hidden');
+        btnFoundPackage.textContent = 'He encontrado el paquete';
+        startStepTimers(appState.currentIndex === STEPS.length - 1);
+        return;
+      }
+
+      if (appState.phase === 'endgame') {
+        endgameView.classList.remove('hidden');
+      }
+    }
+
+    // Eventos de audio y ajustes
+    ensureLoopConfig();
+    bgAudio.addEventListener('ended', () => {
+      bgAudio.currentTime = 0;
+      tryPlayAudio();
+    });
+
+    audioFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+      customAudioUrl = URL.createObjectURL(file);
+      bgAudio.src = customAudioUrl;
+      ensureLoopConfig();
+      audioLoopStatus.textContent = `Bucle activo con: ${file.name}`;
+      tryPlayAudio();
+    });
+
+    audioToggleBtn.addEventListener('click', () => {
+      if (appState.isPlaying) {
+        bgAudio.pause();
+        setAudioUI(false);
+      } else {
+        tryPlayAudio();
+      }
+    });
+
+    drawerToggleBtn.addEventListener('click', () => setupDrawer.classList.remove('translate-x-full'));
+    drawerCloseBtn.addEventListener('click', () => setupDrawer.classList.add('translate-x-full'));
+
+    STEPS.forEach((step) => {
+      const box = document.createElement('div');
+      box.className = 'space-y-1.5';
+      box.innerHTML = `
+        <label class="block text-xs font-semibold text-zinc-300">${step.title}</label>
+        <input type="file" accept="image/*" class="block w-full text-xs text-zinc-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-zinc-800 file:text-zinc-100 hover:file:bg-zinc-700 cursor-pointer" />
+      `;
+      const input = box.querySelector('input');
+      input.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          appState.customImages[step.id] = ev.target.result;
+          renderView();
+        };
+        reader.readAsDataURL(file);
+      });
+      characterPhotoInputs.appendChild(box);
+    });
+
+    // Bienvenida
+    btnToggleMissionBox.addEventListener('click', () => {
+      tryPlayAudio();
+      const expanded = btnToggleMissionBox.getAttribute('aria-expanded') === 'true';
+      if (expanded) return;
+      btnToggleMissionBox.setAttribute('aria-expanded', 'true');
+      btnToggleMissionBox.classList.remove('mission-pulse');
+      btnToggleMissionBox.classList.add('mission-slide-up');
+      missionBoxChevron.textContent = 'Abierta';
+      setTimeout(() => {
+        btnToggleMissionBox.parentElement.classList.add('hidden');
+        missionClueBox.classList.remove('hidden');
+        startWelcomeTimers();
+      }, 360);
+    });
+
+    btnWelcomeFound.addEventListener('click', () => {
+      tryPlayAudio();
+      appState.unlockedIndex = Math.max(appState.unlockedIndex, 0);
+      navigateTo('cover', 0);
+    });
+
+    btnWelcomeMissing.addEventListener('click', () => {
+      appState.welcomeHelpShown = true;
+      welcomeHelpCard.classList.remove('hidden');
+    });
+
+    // Portada y expediente
+    btnOpenDossier.addEventListener('click', () => {
+      tryPlayAudio();
+      navigateTo('dossier', appState.currentIndex);
+    });
+
+    btnCoverBack.addEventListener('click', () => {
+      if (appState.history.length > 0) {
+        goBack();
+      } else if (appState.currentIndex > 0) {
+        appState.roomHintShown = false;
+        navigateTo('dossier', appState.currentIndex - 1);
+      } else {
+        navigateTo('welcome', 0);
+      }
+    });
+
+    btnCoverForward.addEventListener('click', goForward);
+
+    btnDossierBack.addEventListener('click', () => {
+      if (appState.history.length > 0) {
+        goBack();
+      } else {
+        navigateTo('cover', appState.currentIndex);
+      }
+    });
+
+    btnDossierForward.addEventListener('click', goForward);
+
+    btnFoundPackage.addEventListener('click', () => {
+      const step = STEPS[appState.currentIndex];
+      packageQuoteText.textContent = step.packageQuote;
+      packageQuoteCard.classList.remove('hidden');
+      btnFoundPackage.textContent = 'Paquete localizado · Nota visible';
+    });
+
+    btnStepHint.addEventListener('click', () => {
+      appState.roomHintShown = true;
+      roomHintCard.classList.remove('hidden');
+    });
+
+    btnStepNext.addEventListener('click', () => {
+      if (appState.currentIndex >= STEPS.length - 1) {
+        navigateTo('endgame', appState.currentIndex);
+        return;
+      }
+      const nextIdx = appState.currentIndex + 1;
+      appState.unlockedIndex = Math.max(appState.unlockedIndex, nextIdx);
+      appState.roomHintShown = false;
+      navigateTo('cover', nextIdx);
+    });
+
+    btnEndgameBack.addEventListener('click', () => {
+      if (appState.history.length > 0) {
+        goBack();
+      } else {
+        navigateTo('dossier', STEPS.length - 1);
+      }
+    });
+
+    btnRestartMission.addEventListener('click', () => {
+      clearTimerGroup(welcomeTimers);
+      clearTimerGroup(stepTimers);
+      appState.unlockedIndex = 0;
+      appState.discoveredIndices = [];
+      appState.roomHintShown = false;
+      appState.welcomeHelpShown = false;
+      appState.history = [];
+      appState.forwardStack = [];
+      missionClueBox.classList.add('hidden');
+      btnToggleMissionBox.parentElement.classList.remove('hidden');
+      btnToggleMissionBox.setAttribute('aria-expanded', 'false');
+      btnToggleMissionBox.classList.remove('mission-slide-up');
+      btnToggleMissionBox.classList.add('mission-pulse');
+      missionBoxChevron.textContent = 'Pulsar ↑';
+      navigateTo('welcome', 0, { recordHistory: false });
+    });
+
+    // Partículas ambientales
+    const canvas = document.getElementById('embers-canvas');
+    const ctx = canvas.getContext('2d');
+    let embers = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    function initEmbers() {
+      embers = Array.from({ length: 36 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: Math.random() * 2 + 0.6,
+        vx: (Math.random() - 0.5) * 0.35,
+        vy: -Math.random() * 0.7 - 0.2,
+        a: Math.random() * 0.5 + 0.15
+      }));
+    }
+
+    function animateEmbers() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const step = STEPS[appState.currentIndex] || STEPS[0];
+      ctx.fillStyle = hexToRgba(step.color, 0.7);
+      embers.forEach((p) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.y < -10) {
+          p.y = canvas.height + 10;
+          p.x = Math.random() * canvas.width;
+        }
+        ctx.globalAlpha = p.a;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(animateEmbers);
+    }
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      initEmbers();
+    });
+
+    window.onload = () => {
+      resizeCanvas();
+      initEmbers();
+      animateEmbers();
+      renderView();
+    };
+  </script>
+</body>
+</html>
